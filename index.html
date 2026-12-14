@@ -61,6 +61,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
         import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCYtAU4RvtZWYZcQZPwQ-oINJCxL6l4dR0",
@@ -74,13 +75,32 @@
         };
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
+        const auth = getAuth(app);
+
+        // 익명 로그인 보장 함수
+        let authPromise = null;
+        async function ensureAuth() {
+            if (auth.currentUser) return auth.currentUser;
+            if (!authPromise) {
+                authPromise = signInAnonymously(auth).catch((error) => {
+                    authPromise = null;
+                    throw error;
+                });
+            }
+            const credential = await authPromise;
+            return credential.user;
+        }
+
+        // 페이지 접속 시 백그라운드에서 익명 로그인 미리 진행
+        ensureAuth().catch((error) => {
+            console.error("초기 익명 로그인 실패:", error);
+        });
 
         let roomPin = "", playerName = "", myBalance = 1000000;
         let lastRound = -1;
 
-        // 배수 (확률의 역수 / 4)
-// (확률의 역수) ÷ 3.5 를 적용한 배수
-const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 2.06, 9: 2.57, 10: 3.43, 11: 5.14, 12: 10.29 };
+        // (확률의 역수) ÷ 3.5 를 적용한 배수
+        const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 2.06, 9: 2.57, 10: 3.43, 11: 5.14, 12: 10.29 };
         const bettingArea = document.getElementById('betting-area');
         const resultModal = document.getElementById('result-modal');
 
@@ -135,6 +155,9 @@ const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 
             if (playerName.match(/[.#$\[\]]/)) return alert("이름에 특수문자(. # $ [ ])는 사용할 수 없습니다.");
 
             try {
+                // 방 입장 전에 익명 로그인 완료 대기
+                await ensureAuth();
+
                 const snapshot = await get(ref(db, `dice_rooms/${roomPin}`));
                 if (!snapshot.exists()) return alert("방이 존재하지 않습니다. 관리자가 방을 생성했는지 확인해주세요.");
 
