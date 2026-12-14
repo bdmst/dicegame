@@ -140,6 +140,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
         import { getDatabase, ref, set, update, onValue, get, remove } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCYtAU4RvtZWYZcQZPwQ-oINJCxL6l4dR0",
@@ -153,12 +154,32 @@
         };
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
+        const auth = getAuth(app);
+
+        // 익명 로그인 보장 함수
+        let authPromise = null;
+        async function ensureAuth() {
+            if (auth.currentUser) return auth.currentUser;
+            if (!authPromise) {
+                authPromise = signInAnonymously(auth).catch((error) => {
+                    authPromise = null;
+                    throw error;
+                });
+            }
+            const credential = await authPromise;
+            return credential.user;
+        }
+
+        // 페이지 접속 시 백그라운드에서 익명 로그인 미리 진행
+        ensureAuth().catch((error) => {
+            console.error("초기 익명 로그인 실패:", error);
+        });
 
         let currentPin = "";
         let roundCount = 0;
         let latestPlayersData = {}; 
         // (확률의 역수) ÷ 3.5 를 적용한 배수
-const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 2.06, 9: 2.57, 10: 3.43, 11: 5.14, 12: 10.29 };
+        const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 2.06, 9: 2.57, 10: 3.43, 11: 5.14, 12: 10.29 };
 
         function createCubeHTML(id) {
             const dots = {
@@ -179,6 +200,9 @@ const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 
 
         document.getElementById('btn-create-room').addEventListener('click', async () => {
             try {
+                // 방 생성 전에 익명 로그인 완료 대기
+                await ensureAuth();
+
                 currentPin = Math.floor(1000 + Math.random() * 9000).toString();
                 roundCount = 0;
                 
@@ -358,7 +382,7 @@ const multipliers = { 2: 10.29, 3: 5.14, 4: 3.43, 5: 2.57, 6: 2.06, 7: 1.71, 8: 
                     if (p.balance <= 0 && p.status !== 'submitted') continue;
                     
                     let winnings = 0;
-if (p.bets && p.bets[sum]) winnings = Math.round(p.bets[sum] * multipliers[sum]);
+                    if (p.bets && p.bets[sum]) winnings = Math.round(p.bets[sum] * multipliers[sum]);
                     
                     updates[`dice_rooms/${currentPin}/players/${key}/balance`] = p.balance + winnings;
                     updates[`dice_rooms/${currentPin}/players/${key}/lastWin`] = winnings;
